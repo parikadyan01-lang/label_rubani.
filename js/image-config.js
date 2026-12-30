@@ -12,6 +12,7 @@ window.RUBANI_IMAGES = {
   "founders-banner": { label: "Founders banner",        folder: "assets/images/founders",    names: ["founders-banner"],     alt: "The founders of Label Rubani" },
 
   "suits-stitched":   { label: "Designer Suits — Stitched",   folder: "assets/images/collections/suits-stitched",   prefix: "suit-stitched",   max: 24, alt: "Stitched designer suit from the Label Rubani collection" },
+  "suits-unstitched": { label: "Designer Suits — Unstitched", folder: "assets/images/collections/suits-unstitched", prefix: "suit-unstitched", max: 24, alt: "Unstitched suit from the Label Rubani collection" },
   "anarkalis":        { label: "Anarkalis",          folder: "assets/images/collections/anarkalis",        prefix: "anarkali",        max: 24, alt: "Anarkali from the Label Rubani collection" },
   "fusion":           { label: "Fusion",             folder: "assets/images/collections/fusion",           prefix: "fusion",          max: 24, alt: "Fusion wear from the Label Rubani collection" },
   "co-ords":          { label: "Co-ords",            folder: "assets/images/collections/co-ords",          prefix: "co-ord",          max: 24, alt: "Co-ord set from the Label Rubani collection" },
@@ -49,8 +50,34 @@ window.RubaniImages = (function () {
       return load(src).then(function (ok) { return ok ? src : next(); });
     })();
   }
+  var PRISMIC = "https://e6fuihi4.cdn.prismic.io/api/v2";
+  var lists = null;
+  function getJSON(url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw r.status; return r.json(); });
+  }
+  function getLists() {
+    if (!lists) lists = getJSON(PRISMIC).then(function (api) {
+      var ref = api.refs.filter(function (r) { return r.isMasterRef; })[0].ref;
+      var q = encodeURIComponent('[[at(document.type,"photos")]]');
+      return getJSON(PRISMIC + "/documents/search?ref=" + ref + "&q=" + q);
+    }).then(function (res) { return res.results.length ? res.results[0].data : null; })
+      .catch(function () { return null; });
+    return lists;
+  }
 
   function walk(key, onFound, stopAfterFirst) {
+    return getLists().then(function (data) {
+      var g = DATA[key];
+      if (!g || !data) return walkFolders(key, onFound, stopAfterFirst);
+      var out = (data[key.replace(/-/g, "_")] || [])
+        .filter(function (row) { return row.image && row.image.url; })
+        .map(function (row) { return { src: row.image.url, alt: row.image.alt || g.alt || "", key: key }; });
+      if (stopAfterFirst) out = out.slice(0, 1);
+      if (onFound) out.forEach(onFound);
+      return out;
+    });
+  }
+  function walkFolders(key, onFound, stopAfterFirst) {
     var g = DATA[key], out = [];
     if (!g) return Promise.resolve(out);
     var base = root() + g.folder + "/";
